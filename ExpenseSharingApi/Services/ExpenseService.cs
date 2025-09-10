@@ -42,7 +42,7 @@ namespace ExpenseSharingApi.Services
             if (!memberIds.Any())
                 throw new Exception("No members in this group");
 
-            // 1️⃣ Calculate balances from expenses
+            // 1️⃣ Calculate balances
             var totalExpenses = group.Expenses.Sum(e => e.Amount);
             var equalShare = Math.Round(totalExpenses / memberIds.Count, 2);
 
@@ -60,7 +60,7 @@ namespace ExpenseSharingApi.Services
                 balances[memberId] = Math.Round(paidAmounts[memberId] - equalShare, 2);
             }
 
-            // 2️⃣ Adjust balances based on completed payments
+            // 2️⃣ Adjust balances with completed payments
             var payments = await _context.Payments
                 .Where(p => p.GroupId == groupId && p.IsCompleted)
                 .ToListAsync();
@@ -68,13 +68,16 @@ namespace ExpenseSharingApi.Services
             foreach (var payment in payments)
             {
                 if (balances.ContainsKey(payment.FromUserId))
-                    balances[payment.FromUserId] += payment.Amount; // debtor paid
+                    balances[payment.FromUserId] += payment.Amount;
 
                 if (balances.ContainsKey(payment.ToUserId))
-                    balances[payment.ToUserId] -= payment.Amount; // creditor received
+                    balances[payment.ToUserId] -= payment.Amount;
             }
 
-            // 3️⃣ Recalculate settlements (who owes whom)
+            // 👉 Clone original balances BEFORE mutating them
+            var originalBalances = new Dictionary<int, decimal>(balances);
+
+            // 3️⃣ Compute settlements (mutates balances)
             var settlements = new List<SettlementDto>();
             var debtors = balances.Where(b => b.Value < 0).OrderBy(b => b.Value).ToList();
             var creditors = balances.Where(b => b.Value > 0).OrderByDescending(b => b.Value).ToList();
@@ -108,8 +111,10 @@ namespace ExpenseSharingApi.Services
                 }
             }
 
-            return (balances, settlements);
+            // ✅ Return original net balances (not zeroed)
+            return (originalBalances, settlements);
         }
+
     }
 
     public class SettlementDto
