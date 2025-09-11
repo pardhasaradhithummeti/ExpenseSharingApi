@@ -42,6 +42,35 @@ namespace ExpenseSharingApi.Controllers
             return Ok(groupsList);
         }
 
+        [HttpGet("{id}")]
+        public IActionResult GetGroupById(int id)
+        {
+            var group = db.Groups
+                .Where(g => g.Id == id)
+                .Select(g => new
+                {
+                    g.Id,
+                    g.Name,
+                    g.Description,
+                    Members = g.GroupMembers.Select(ug => new
+                    {
+                        ug.User.Id,
+                        ug.User.Username,
+                        ug.User.Email
+                    }).ToList()
+                })
+                .FirstOrDefault();
+
+            if (group == null)
+            {
+                return NotFound("Group not found.");
+            }
+
+            return Ok(group);
+        }
+
+
+
         [HttpPost("AddUserToGroup")]
         public IActionResult AddUserToGroup([FromBody] AssignUserDto dto)
         {
